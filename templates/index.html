@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#d9efff">
+  <title>TaskPulse | To-do list and live news</title>
+  <style>
+    :root { color-scheme: light; --sky: #d9efff; --ink: #102b45; --paper: #fff; --line: #c5dced; --accent: #075a91; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--sky); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 680px; margin: 0 auto; padding: 32px 16px 48px; }
+    h1 { margin: 0 0 8px; font: 700 clamp(2rem, 7vw, 2.6rem)/1.1 Georgia, serif; text-wrap: balance; }
+    .intro { margin: 0 0 22px; }
+    section { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 3px 12px #173b5510; }
+    h2 { margin: 0 0 14px; font: 700 1.35rem Georgia, serif; }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 7px; font: inherit; }
+    button { padding: 8px 13px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: var(--paper); font: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
+    li button { margin-left: 8px; padding: 3px 9px; background: var(--paper); color: var(--accent); font-size: .875rem; }
+    ul { list-style: none; margin: 12px 0 0; padding: 0; }
+    li { display: flex; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    li span, li a { flex: 1; min-width: 0; }
+    li.done span { opacity: .6; text-decoration: line-through; }
+    a { color: var(--accent); }
+    .muted { color: #465f74; }
+    @media (max-width: 420px) { section { padding: 15px; } form { align-items: stretch; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Be more efficient with TaskPulse</h1>
+    <p class="intro">Your daily tasks and news, all in one place.</p>
+
+    <section aria-labelledby="tasks-heading">
+      <h2 id="tasks-heading">To-do list</h2>
+      <form id="form">
+        <input id="title" placeholder="Enter a task" aria-label="Task" maxlength="500" required>
+        <button type="submit">Add task</button>
+      </form>
+      <p id="task-status" class="muted" role="status" aria-live="polite"></p>
+      <ul id="tasks"></ul>
+    </section>
+
+    <section aria-labelledby="news-heading">
+      <h2 id="news-heading">Top headlines</h2>
+      <p id="status" class="muted" role="status" aria-live="polite">Loading headlines...</p>
+      <ul id="news"></ul>
+      <p><a href="https://news.google.com/?hl=en-IN&amp;gl=IN&amp;ceid=IN:en" target="_blank" rel="noopener noreferrer">Open Google News India</a></p>
+    </section>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    function button(text, action) {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.textContent = text;
+      element.onclick = action;
+      return element;
+    }
+
+    async function api(url, options) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || `Request failed (${response.status})`);
+      }
+      return response.status === 204 ? null : response.json();
+    }
+
+    async function loadTasks() {
+      try {
+        const tasks = await api("/tasks");
+        $("tasks").replaceChildren(...tasks.map(task => {
+          const item = document.createElement("li");
+          const label = document.createElement("span");
+          label.textContent = task.title;
+          item.className = task.done ? "done" : "";
+          item.append(label);
+          if (!task.done) item.append(button("Done", () => changeTask(task.id, "PATCH")));
+          item.append(button("Delete", () => changeTask(task.id, "DELETE")));
+          return item;
+        }));
+        $("task-status").textContent = tasks.length ? "" : "No tasks yet.";
+      } catch (error) {
+        $("task-status").textContent = `Can't load tasks: ${error.message}`;
+      }
+    }
+
+    async function changeTask(id, method) {
+      try {
+        await api(`/tasks/${id}`, {method});
+        await loadTasks();
+      } catch (error) {
+        $("task-status").textContent = `Couldn't update task: ${error.message}`;
+      }
+    }
+
+    $("form").onsubmit = async event => {
+      event.preventDefault();
+      const title = $("title").value.trim();
+      if (!title) return;
+      try {
+        await api("/tasks", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({title})
+        });
+        $("title").value = "";
+        await loadTasks();
+      } catch (error) {
+        $("task-status").textContent = `Couldn't add task: ${error.message}`;
+      }
+    };
+
+    async function loadNews() {
+      try {
+        const data = await api("/news");
+        $("news").replaceChildren(...data.articles.map(article => {
+          const item = document.createElement("li");
+          const link = document.createElement("a");
+          link.textContent = article.title;
+          link.href = article.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          item.append(link);
+          return item;
+        }));
+        $("status").textContent = data.error ? `News error: ${data.error}`
+          : data.articles.length ? "" : "No headlines are available right now.";
+      } catch (error) {
+        $("status").textContent = `Can't load headlines: ${error.message}`;
+      }
+    }
+
+    loadTasks();
+    loadNews();
+    setInterval(loadTasks, 5000);
+    setInterval(loadNews, 30000);
+  </script>
+</body>
+</html>
