@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#d9efff">
-  <title>TaskPulse | To-do list and live news</title>
+  <title>TaskPulse | Private to-do list and live news</title>
   <style>
     :root { color-scheme: light; --sky: #d9efff; --ink: #102b45; --paper: #fff; --line: #c5dced; --accent: #075a91; }
     * { box-sizing: border-box; }
@@ -14,9 +14,10 @@
     .intro { margin: 0 0 22px; }
     section { margin-top: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 3px 12px #173b5510; }
     h2 { margin: 0 0 14px; font: 700 1.35rem Georgia, serif; }
-    form { display: flex; gap: 8px; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; }
     input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 7px; font: inherit; }
     button { padding: 8px 13px; border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: var(--paper); font: inherit; cursor: pointer; }
+    button.secondary { background: var(--paper); color: var(--accent); }
     button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
     li button { margin-left: 8px; padding: 3px 9px; background: var(--paper); color: var(--accent); font-size: .875rem; }
     ul { list-style: none; margin: 12px 0 0; padding: 0; }
@@ -25,30 +26,48 @@
     li.done span { opacity: .6; text-decoration: line-through; }
     a { color: var(--accent); }
     .muted { color: #465f74; }
-    @media (max-width: 420px) { section { padding: 15px; } form { align-items: stretch; } }
+    .account { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    @media (max-width: 420px) { section { padding: 15px; } }
   </style>
 </head>
 <body>
   <main>
-    <h1>Be more efficient with TaskPulse</h1>
-    <p class="intro">Your daily tasks and news, all in one place.</p>
+    <h1>TaskPulse</h1>
+    <p class="intro">Your private daily tasks and news, all in one place.</p>
 
-    <section aria-labelledby="tasks-heading">
-      <h2 id="tasks-heading">To-do list</h2>
-      <form id="form">
-        <input id="title" placeholder="Enter a task" aria-label="Task" maxlength="500" required>
-        <button type="submit">Add task</button>
+    <section id="auth-section" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">Sign in or create an account</h2>
+      <p class="muted">Each account has its own private task list. Use a password with at least 12 characters.</p>
+      <form id="auth-form">
+        <input id="username" autocomplete="username" placeholder="Username" aria-label="Username" minlength="3" maxlength="32" required>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" minlength="12" maxlength="128" required>
+        <button type="submit" data-action="login">Sign in</button>
+        <button type="submit" class="secondary" data-action="register">Create account</button>
       </form>
-      <p id="task-status" class="muted" role="status" aria-live="polite"></p>
-      <ul id="tasks"></ul>
+      <p id="auth-status" class="muted" role="status" aria-live="polite"></p>
     </section>
 
-    <section aria-labelledby="news-heading">
-      <h2 id="news-heading">Top headlines</h2>
-      <p id="status" class="muted" role="status" aria-live="polite">Loading headlines...</p>
-      <ul id="news"></ul>
-      <p><a href="https://news.google.com/?hl=en-IN&amp;gl=IN&amp;ceid=IN:en" target="_blank" rel="noopener noreferrer">Open Google News India</a></p>
-    </section>
+    <div id="app-section" hidden>
+      <section class="account">
+        <span>Signed in as <strong id="account-name"></strong></span>
+        <button id="logout" type="button" class="secondary">Sign out</button>
+      </section>
+      <section aria-labelledby="tasks-heading">
+        <h2 id="tasks-heading">Your to-do list</h2>
+        <form id="task-form">
+          <input id="title" placeholder="Enter a task" aria-label="Task" maxlength="500" required>
+          <button type="submit">Add task</button>
+        </form>
+        <p id="task-status" class="muted" role="status" aria-live="polite"></p>
+        <ul id="tasks"></ul>
+      </section>
+      <section aria-labelledby="news-heading">
+        <h2 id="news-heading">Top headlines</h2>
+        <p id="status" class="muted" role="status" aria-live="polite">Loading headlines...</p>
+        <ul id="news"></ul>
+        <p><a href="https://news.google.com/?hl=en-IN&amp;gl=IN&amp;ceid=IN:en" target="_blank" rel="noopener noreferrer">Open Google News India</a></p>
+      </section>
+    </div>
   </main>
 
   <script>
@@ -99,23 +118,6 @@
       }
     }
 
-    $("form").onsubmit = async event => {
-      event.preventDefault();
-      const title = $("title").value.trim();
-      if (!title) return;
-      try {
-        await api("/tasks", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({title})
-        });
-        $("title").value = "";
-        await loadTasks();
-      } catch (error) {
-        $("task-status").textContent = `Couldn't add task: ${error.message}`;
-      }
-    };
-
     async function loadNews() {
       try {
         const data = await api("/news");
@@ -136,10 +138,76 @@
       }
     }
 
-    loadTasks();
-    loadNews();
-    setInterval(loadTasks, 5000);
-    setInterval(loadNews, 30000);
+    async function loadSession() {
+      try {
+        const user = await api("/auth/me");
+        $("account-name").textContent = user.username;
+        $("auth-section").hidden = true;
+        $("app-section").hidden = false;
+        await Promise.all([loadTasks(), loadNews()]);
+      } catch {
+        $("auth-section").hidden = false;
+        $("app-section").hidden = true;
+      }
+    }
+
+    $("auth-form").onsubmit = async event => {
+      event.preventDefault();
+      const action = event.submitter?.dataset.action || "login";
+      const endpoint = action === "register" ? "/auth/register" : "/auth/login";
+      try {
+        const user = await api(endpoint, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({username: $("username").value.trim(), password: $("password").value})
+        });
+        $("password").value = "";
+        $("auth-status").textContent = "";
+        $("account-name").textContent = user.username;
+        $("auth-section").hidden = true;
+        $("app-section").hidden = false;
+        await Promise.all([loadTasks(), loadNews()]);
+      } catch (error) {
+        $("auth-status").textContent = error.message;
+      }
+    };
+
+    $("logout").onclick = async () => {
+      try {
+        await api("/auth/logout", {method: "POST"});
+        $("tasks").replaceChildren();
+        $("auth-section").hidden = false;
+        $("app-section").hidden = true;
+        $("auth-status").textContent = "You have signed out.";
+      } catch (error) {
+        $("task-status").textContent = `Couldn't sign out: ${error.message}`;
+      }
+    };
+
+    $("task-form").onsubmit = async event => {
+      event.preventDefault();
+      const title = $("title").value.trim();
+      if (!title) return;
+      try {
+        await api("/tasks", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({title})
+        });
+        $("title").value = "";
+        await loadTasks();
+      } catch (error) {
+        $("task-status").textContent = `Couldn't add task: ${error.message}`;
+      }
+    };
+
+    loadSession();
+    setInterval(() => {
+      if (!$ ("app-section").hidden) {
+        loadTasks();
+        loadNews();
+      }
+    }, 30000);
   </script>
 </body>
 </html>
