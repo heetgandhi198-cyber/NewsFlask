@@ -110,10 +110,11 @@ def health_check():
 @app.post("/auth/register")
 def register():
     data = request.get_json(silent=True)
-    username = data.get("username", "").strip() if isinstance(data, dict) else ""
+    raw_username = data.get("username") if isinstance(data, dict) else None
+    username = raw_username.strip() if isinstance(raw_username, str) else ""
     password = data.get("password") if isinstance(data, dict) else None
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
-        return jsonify(error="Username must be 3–32 characters: letters, numbers, dots, dashes, or underscores"), 400
+        return jsonify(error="Username must be 3-32 characters: letters, numbers, dots, dashes, or underscores"), 400
     if not isinstance(password, str) or not 12 <= len(password) <= 128:
         return jsonify(error="Password must be between 12 and 128 characters"), 400
 
@@ -136,7 +137,8 @@ def register():
 @app.post("/auth/login")
 def login():
     data = request.get_json(silent=True)
-    username = data.get("username", "").strip() if isinstance(data, dict) else ""
+    raw_username = data.get("username") if isinstance(data, dict) else None
+    username = raw_username.strip() if isinstance(raw_username, str) else ""
     password = data.get("password") if isinstance(data, dict) else None
     if not isinstance(password, str):
         password = ""

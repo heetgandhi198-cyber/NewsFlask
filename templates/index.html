@@ -85,7 +85,9 @@
       const response = await fetch(url, options);
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body.error || `Request failed (${response.status})`);
+        const error = new Error(body.error || `Request failed (${response.status})`);
+        error.status = response.status;
+        throw error;
       }
       return response.status === 204 ? null : response.json();
     }
@@ -145,9 +147,10 @@
         $("auth-section").hidden = true;
         $("app-section").hidden = false;
         await Promise.all([loadTasks(), loadNews()]);
-      } catch {
+      } catch (error) {
         $("auth-section").hidden = false;
         $("app-section").hidden = true;
+        if (error.status !== 401) $("auth-status").textContent = `Couldn't check your session: ${error.message}`;
       }
     }
 
@@ -203,7 +206,7 @@
 
     loadSession();
     setInterval(() => {
-      if (!$ ("app-section").hidden) {
+      if (!$("app-section").hidden) {
         loadTasks();
         loadNews();
       }

@@ -1,6 +1,6 @@
 # TaskPulse
 
-A Flask to-do list and Google News India headlines page. Visitors can create accounts, and each account has a private task list. Usernames must be 3–32 letters, numbers, dots, dashes, or underscores; passwords must be 12–128 characters. Passwords are stored as hashes, and sign-in uses secure, HTTP-only session cookies.
+A Flask to-do list and Google News India headlines page. Visitors can create accounts, and each account has a private task list. Usernames must be 3-32 letters, numbers, dots, dashes, or underscores; passwords must be 12-128 characters. Passwords are stored as hashes, and sign-in uses secure, HTTP-only session cookies.
 
 ## Run locally
 
